@@ -1,0 +1,225 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Vista Form del Wizard -->
+    <record id="view_price_update_wizard_form" model="ir.ui.view">
+        <field name="name">price.update.wizard.form</field>
+        <field name="model">price.update.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Actualización Masiva de Precios">
+                <header>
+                    <button name="action_process_file" 
+                            string="Procesar Archivo" 
+                            type="object" 
+                            class="btn-primary"
+                            invisible="state != 'draft'"/>
+                    <button name="action_view_logs" 
+                            string="Ver Detalle de Logs" 
+                            type="object" 
+                            class="btn-secondary"
+                            invisible="state != 'done'"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                
+                <sheet>
+                    <!-- Instrucciones iniciales -->
+                    <div class="alert alert-info" role="alert" invisible="state != 'draft'">
+                        <h4>📋 Instrucciones de Uso</h4>
+                        <p>
+                            <strong>1.</strong> Prepare un archivo Excel (.xlsx) con exactamente dos columnas:<br/>
+                            <code style="background: #f0f0f0; padding: 2px 5px;">supplier_code | list_price</code>
+                        </p>
+                        <p>
+                            <strong>2.</strong> La primera fila debe contener los encabezados<br/>
+                            <strong>3.</strong> Cada fila debe tener el código de proveedor y el nuevo precio<br/>
+                            <strong>4.</strong> El módulo buscará productos por <code>supplier_code</code> y actualizará <code>list_price</code>
+                        </p>
+                        <p class="mb-0">
+                            <strong>⚠️ Importante:</strong> No se crearán productos nuevos. Solo se actualizarán productos existentes.
+                        </p>
+                    </div>
+                    
+                    <!-- Sección de carga de archivo -->
+                    <group invisible="state != 'draft'">
+                        <group>
+                            <field name="excel_file" 
+                                   filename="filename" 
+                                   required="1"
+                                   widget="binary"/>
+                            <field name="filename" invisible="1"/>
+                        </group>
+                    </group>
+                    
+                    <!-- Sección de procesamiento -->
+                    <div class="alert alert-warning" role="alert" invisible="state != 'processing'">
+                        <h4>⏳ Procesando archivo...</h4>
+                        <p class="mb-0">Por favor espere mientras se actualizan los precios.</p>
+                    </div>
+                    
+                    <!-- Sección de resultados -->
+                    <div invisible="state != 'done'">
+                        <!-- Resumen visual -->
+                        <field name="log_summary" widget="html"/>
+                        
+                        <!-- Métricas -->
+                        <group>
+                            <group string="📊 Estadísticas">
+                                <field name="total_rows" readonly="1"/>
+                                <field name="success_count" readonly="1"/>
+                                <field name="error_count" readonly="1"/>
+                            </group>
+                        </group>
+                        
+                        <!-- Notebook con logs -->
+                        <notebook>
+                            <page string="Logs de Actualización" name="logs">
+                                <field name="log_ids" readonly="1">
+                                    <list decoration-success="status == 'success'" 
+                                          decoration-danger="status == 'error'"
+                                          create="false" 
+                                          edit="false" 
+                                          delete="false">
+                                        <field name="row_number" string="Fila"/>
+                                        <field name="supplier_code"/>
+                                        <field name="product_id"/>
+                                        <field name="old_price" widget="monetary" options="{'currency_field': 'currency_id'}"/>
+                                        <field name="new_price" widget="monetary" options="{'currency_field': 'currency_id'}"/>
+                                        <field name="price_change" widget="monetary" options="{'currency_field': 'currency_id'}"/>
+                                        <field name="price_change_percent" widget="percentage"/>
+                                        <field name="status" widget="badge" 
+                                               decoration-success="status == 'success'" 
+                                               decoration-danger="status == 'error'"/>
+                                        <field name="error_message"/>
+                                        <!-- Campo oculto para currency -->
+                                        <field name="currency_id" column_invisible="1"/>
+                                    </list>
+                                </field>
+                            </page>
+                            
+                            <page string="Solo Errores" name="errors">
+                                <group>
+                                    <button name="action_download_errors" 
+                                            string="📥 Descargar Errores (Excel)" 
+                                            type="object" 
+                                            class="btn-secondary"
+                                            invisible="error_count == 0"/>
+                                </group>
+                                <field name="log_error_ids" readonly="1">
+                                    <list decoration-danger="status == 'error'"
+                                          create="false" 
+                                          edit="false" 
+                                          delete="false">
+                                        <field name="row_number" string="Fila"/>
+                                        <field name="supplier_code"/>
+                                        <field name="new_price" widget="monetary"/>
+                                        <field name="status" column_invisible="1"/>
+                                        <field name="error_message"/>
+                                    </list>
+                                </field>
+                            </page>
+                            
+                            <page string="Solo Éxitos" name="success">
+                                <group>
+                                    <button name="action_download_success" 
+                                            string="📥 Descargar Éxitos (Excel)" 
+                                            type="object" 
+                                            class="btn-secondary"
+                                            invisible="success_count == 0"/>
+                                </group>
+                                <field name="log_success_ids" readonly="1">
+                                    <list decoration-success="status == 'success'"
+                                          create="false" 
+                                          edit="false" 
+                                          delete="false">
+                                        <field name="row_number" string="Fila"/>
+                                        <field name="supplier_code"/>
+                                        <field name="product_id"/>
+                                        <field name="old_price" widget="monetary"/>
+                                        <field name="new_price" widget="monetary"/>
+                                        <field name="price_change" widget="monetary"/>
+                                        <field name="price_change_percent" widget="percentage"/>
+                                        <field name="status" column_invisible="1"/>
+                                    </list>
+                                </field>
+                            </page>
+                        </notebook>
+                    </div>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <!-- Acción del Wizard -->
+    <record id="action_price_update_wizard" model="ir.actions.act_window">
+        <field name="name">Actualizar Precios Masivos</field>
+        <field name="res_model">price.update.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">current</field>
+        <field name="context">{'default_state': 'draft'}</field>
+    </record>
+    
+    <!-- Acción de servidor para crear wizard desde productos -->
+    <record id="action_price_update_from_products" model="ir.actions.server">
+        <field name="name">Actualizar Precios Masivos</field>
+        <field name="model_id" ref="product.model_product_template"/>
+        <field name="binding_model_id" ref="product.model_product_template"/>
+        <field name="binding_view_types">list,form</field>
+        <field name="state">code</field>
+        <field name="code">
+action = {
+    'type': 'ir.actions.act_window',
+    'name': 'Actualizar Precios Masivos',
+    'res_model': 'price.update.wizard',
+    'view_mode': 'form',
+    'target': 'current',
+    'context': {'default_state': 'draft'},
+}
+        </field>
+    </record>
+
+    <!-- Menú en Inventario para ver historial de procesos -->
+    <record id="action_price_update_wizard_history" model="ir.actions.act_window">
+        <field name="name">Procesos de Actualización</field>
+        <field name="res_model">price.update.wizard</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('state', '=', 'done')]</field>
+        <field name="context">{'create': False}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                No hay procesos de actualización registrados
+            </p>
+            <p>
+                Los procesos se registrarán cuando ejecute actualizaciones masivas de precios.
+            </p>
+        </field>
+    </record>
+
+    <!-- Vista List para historial -->
+    <record id="view_price_update_wizard_list" model="ir.ui.view">
+        <field name="name">price.update.wizard.list</field>
+        <field name="model">price.update.wizard</field>
+        <field name="arch" type="xml">
+            <list string="Procesos de Actualización" create="true" decoration-success="error_count == 0" decoration-warning="error_count &gt; 0">
+                <field name="create_date" string="Fecha"/>
+                <field name="filename"/>
+                <field name="state" widget="badge"/>
+                <field name="total_rows"/>
+                <field name="success_count"/>
+                <field name="error_count"/>
+            </list>
+        </field>
+    </record>
+
+    <menuitem id="menu_price_update_processes"
+              name="Procesos de Actualización"
+              parent="price_update_by_supplier_code.menu_price_management"
+              action="action_price_update_wizard_history"
+              sequence="20"/>
+    
+    <!-- Menú directo para IMPORTAR precios -->
+    <menuitem id="menu_price_update_import"
+              name="🔼 Importar Precios desde Excel"
+              parent="price_update_by_supplier_code.menu_price_management"
+              action="action_price_update_wizard"
+              sequence="10"/>
+
+</odoo>

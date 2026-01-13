@@ -1,0 +1,5 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_price_update_log_user,price.update.log.user,model_price_update_log,stock.group_stock_user,1,0,0,0
+access_price_update_log_manager,price.update.log.manager,model_price_update_log,stock.group_stock_manager,1,1,1,1
+access_price_update_wizard_user,price.update.wizard.user,model_price_update_wizard,stock.group_stock_user,1,0,0,0
+access_price_update_wizard_manager,price.update.wizard.manager,model_price_update_wizard,stock.group_stock_manager,1,1,1,1
