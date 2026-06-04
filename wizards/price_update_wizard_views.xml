@@ -21,8 +21,15 @@
                 </header>
                 
                 <sheet>
-                    <!-- Instrucciones iniciales -->
-                    <div class="alert alert-info" role="alert" invisible="state != 'draft'">
+                    <!-- Selector de modo de búsqueda -->
+                    <group invisible="state != 'draft'">
+                        <group>
+                            <field name="search_mode" widget="radio"/>
+                        </group>
+                    </group>
+                    
+                    <!-- Instrucciones para Código de Proveedor -->
+                    <div class="alert alert-info" role="alert" invisible="state != 'draft' or search_mode != 'supplier_code'">
                         <h4>📋 Instrucciones de Uso</h4>
                         <p>
                             <strong>1.</strong> Prepare un archivo Excel (.xlsx) con exactamente dos columnas:<br/>
@@ -32,6 +39,23 @@
                             <strong>2.</strong> La primera fila debe contener los encabezados<br/>
                             <strong>3.</strong> Cada fila debe tener el código de proveedor y el nuevo precio<br/>
                             <strong>4.</strong> El módulo buscará productos por <code>supplier_code</code> y actualizará <code>list_price</code>
+                        </p>
+                        <p class="mb-0">
+                            <strong>⚠️ Importante:</strong> No se crearán productos nuevos. Solo se actualizarán productos existentes.
+                        </p>
+                    </div>
+                    
+                    <!-- Instrucciones para Referencia Interna -->
+                    <div class="alert alert-info" role="alert" invisible="state != 'draft' or search_mode != 'default_code'">
+                        <h4>📋 Instrucciones de Uso</h4>
+                        <p>
+                            <strong>1.</strong> Prepare un archivo Excel (.xlsx) con exactamente dos columnas:<br/>
+                            <code style="background: #f0f0f0; padding: 2px 5px;">default_code | list_price</code>
+                        </p>
+                        <p>
+                            <strong>2.</strong> La primera fila debe contener los encabezados<br/>
+                            <strong>3.</strong> Cada fila debe tener la referencia interna y el nuevo precio<br/>
+                            <strong>4.</strong> El módulo buscará productos por <code>default_code</code> y actualizará <code>list_price</code>
                         </p>
                         <p class="mb-0">
                             <strong>⚠️ Importante:</strong> No se crearán productos nuevos. Solo se actualizarán productos existentes.

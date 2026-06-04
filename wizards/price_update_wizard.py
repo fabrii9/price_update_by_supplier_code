@@ -46,12 +46,19 @@ class PriceUpdateWizard(models.Model):
     _order = 'create_date desc'
     _rec_name = 'filename'
 
+    # Modo de búsqueda
+    search_mode = fields.Selection([
+        ('supplier_code', 'Código de Proveedor'),
+        ('default_code', 'Referencia Interna'),
+    ], string='Modo de Búsqueda', default='supplier_code', required=True,
+       help='Define por qué campo se identificará el producto en el archivo Excel')
+    
     # Archivo Excel a cargar
     excel_file = fields.Binary(
         string='Archivo Excel',
         required=True,
         attachment=False,
-        help='Archivo .xlsx con columnas: supplier_code | list_price'
+        help='Archivo .xlsx con dos columnas: código de producto y precio de venta'
     )
     
     filename = fields.Char(string='Nombre de Archivo')
@@ -193,30 +200,30 @@ class PriceUpdateWizard(models.Model):
                 if not any(row):
                     continue
                 
-                supplier_code = row[0]
+                code_value = row[0]
                 list_price = row[1]
                 
                 # Validación básica
-                if not supplier_code:
+                if not code_value:
                     self._create_log_entry(
                         supplier_code='(vacío)',
                         new_price=list_price or 0.0,
                         status='error',
-                        error_message='El código de proveedor está vacío',
+                        error_message='El código de producto está vacío',
                         row_number=row_number
                     )
                     error_count += 1
                     continue
                 
-                # Convertir supplier_code a string y limpiar
-                supplier_code = str(supplier_code).strip()
+                # Convertir código a string y limpiar
+                code_value = str(code_value).strip()
                 
                 # Validar y convertir precio
                 try:
                     list_price = float(list_price) if list_price else 0.0
                 except (ValueError, TypeError):
                     self._create_log_entry(
-                        supplier_code=supplier_code,
+                        supplier_code=code_value,
                         new_price=0.0,
                         status='error',
                         error_message=f'Precio inválido: {list_price}',
@@ -227,7 +234,7 @@ class PriceUpdateWizard(models.Model):
                 
                 # Procesar actualización en savepoint independiente
                 result = self._update_product_price(
-                    supplier_code, 
+                    code_value, 
                     list_price, 
                     row_number
                 )
@@ -264,7 +271,7 @@ class PriceUpdateWizard(models.Model):
         """
         Valida que el archivo Excel tenga la estructura correcta.
         
-        Columnas esperadas: supplier_code | list_price
+        Columnas esperadas: código de producto | list_price
         """
         if sheet.max_row < 2:
             raise ValidationError(_(
@@ -278,16 +285,16 @@ class PriceUpdateWizard(models.Model):
         if len(header_row) < 2:
             raise ValidationError(_(
                 'El archivo debe contener al menos 2 columnas:\n'
-                'supplier_code | list_price'
+                'código de producto | list_price'
             ))
         
         # Nota: No validamos los nombres exactos de las columnas porque pueden
         # variar (mayúsculas, espacios, etc.). Solo validamos que haya 2 columnas.
         _logger.info(f"Archivo Excel validado. Encabezados: {header_row}")
 
-    def _update_product_price(self, supplier_code, new_price, row_number):
+    def _update_product_price(self, code_value, new_price, row_number):
         """
-        Actualiza el precio de un producto identificado por supplier_code.
+        Actualiza el precio de un producto identificado por supplier_code o default_code.
         
         Usa savepoint para que errores individuales no aborten todo el proceso.
         
@@ -296,30 +303,34 @@ class PriceUpdateWizard(models.Model):
         """
         try:
             with self.env.cr.savepoint():
-                # Buscar productos con este supplier_code
+                # Buscar productos según el modo seleccionado
                 products = self.env['product.template'].search([
-                    ('supplier_code', '=', supplier_code)
+                    (self.search_mode, '=', code_value)
                 ])
+                
+                mode_label = dict(
+                    self._fields['search_mode'].selection
+                ).get(self.search_mode)
                 
                 # Validar: producto no encontrado
                 if not products:
                     self._create_log_entry(
-                        supplier_code=supplier_code,
+                        supplier_code=code_value,
                         new_price=new_price,
                         status='error',
-                        error_message='Producto no encontrado con este código de proveedor',
+                        error_message=f'Producto no encontrado con este {mode_label}',
                         row_number=row_number
                     )
                     return {'status': 'error', 'message': 'Producto no encontrado'}
                 
-                # Validar: supplier_code duplicado en BD
+                # Validar: código duplicado en BD
                 if len(products) > 1:
                     product_names = ', '.join(products.mapped('name'))
                     self._create_log_entry(
-                        supplier_code=supplier_code,
+                        supplier_code=code_value,
                         new_price=new_price,
                         status='error',
-                        error_message=f'Código de proveedor duplicado en {len(products)} productos: {product_names}',
+                        error_message=f'{mode_label} duplicado en {len(products)} productos: {product_names}',
                         row_number=row_number
                     )
                     return {'status': 'error', 'message': 'Código duplicado'}
@@ -330,7 +341,7 @@ class PriceUpdateWizard(models.Model):
                 # Validar: precio negativo
                 if new_price < 0:
                     self._create_log_entry(
-                        supplier_code=supplier_code,
+                        supplier_code=code_value,
                         product_id=product.id,
                         old_price=old_price,
                         new_price=new_price,
@@ -345,7 +356,7 @@ class PriceUpdateWizard(models.Model):
                 
                 # Registrar éxito
                 self._create_log_entry(
-                    supplier_code=supplier_code,
+                    supplier_code=code_value,
                     product_id=product.id,
                     old_price=old_price,
                     new_price=new_price,
@@ -354,7 +365,7 @@ class PriceUpdateWizard(models.Model):
                 )
                 
                 _logger.debug(
-                    f"Precio actualizado: {supplier_code} - "
+                    f"Precio actualizado: {code_value} - "
                     f"{product.name} - ${old_price} → ${new_price}"
                 )
                 
@@ -362,9 +373,9 @@ class PriceUpdateWizard(models.Model):
                 
         except Exception as e:
             # Error inesperado: registrar y continuar
-            _logger.exception(f"Error inesperado al actualizar {supplier_code}")
+            _logger.exception(f"Error inesperado al actualizar {code_value}")
             self._create_log_entry(
-                supplier_code=supplier_code,
+                supplier_code=code_value,
                 new_price=new_price,
                 status='error',
                 error_message=f'Error inesperado: {str(e)}',
