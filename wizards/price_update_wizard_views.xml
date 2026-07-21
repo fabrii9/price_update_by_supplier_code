@@ -25,6 +25,9 @@
                     <group invisible="state != 'draft'">
                         <group>
                             <field name="search_mode" widget="radio"/>
+                            <field name="partner_id"
+                                   invisible="search_mode != 'supplier_code'"
+                                   required="search_mode == 'supplier_code'"/>
                         </group>
                     </group>
                     
@@ -38,7 +41,8 @@
                         <p>
                             <strong>2.</strong> La primera fila debe contener los encabezados<br/>
                             <strong>3.</strong> Cada fila debe tener el código de proveedor y el nuevo precio<br/>
-                            <strong>4.</strong> El módulo buscará productos por <code>supplier_code</code> y actualizará <code>list_price</code>
+                            <strong>4.</strong> Seleccione el <strong>proveedor</strong> de la lista: si un código se repite en varios productos, se actualizará el que tenga ese proveedor en la solapa Compras<br/>
+                            <strong>5.</strong> Si un código repetido no tiene proveedor asignado en ningún producto, se registrará un error para corregir manualmente
                         </p>
                         <p class="mb-0">
                             <strong>⚠️ Importante:</strong> No se crearán productos nuevos. Solo se actualizarán productos existentes.

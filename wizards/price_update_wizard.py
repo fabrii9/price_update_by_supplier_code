@@ -52,7 +52,16 @@ class PriceUpdateWizard(models.Model):
         ('default_code', 'Referencia Interna'),
     ], string='Modo de Búsqueda', default='supplier_code', required=True,
        help='Define por qué campo se identificará el producto en el archivo Excel')
-    
+
+    # Proveedor de la lista de precios
+    partner_id = fields.Many2one(
+        'res.partner',
+        string='Proveedor',
+        help='Proveedor de la lista de precios. Solo se usa para desambiguar: '
+             'si hay más de un producto con el mismo código de proveedor, '
+             'se actualiza el que tenga este proveedor en la solapa Compras.'
+    )
+
     # Archivo Excel a cargar
     excel_file = fields.Binary(
         string='Archivo Excel',
@@ -174,6 +183,12 @@ class PriceUpdateWizard(models.Model):
         # Validación: archivo cargado
         if not self.excel_file:
             raise ValidationError(_('Debe cargar un archivo Excel.'))
+
+        # Validación: proveedor obligatorio en modo código de proveedor
+        if self.search_mode == 'supplier_code' and not self.partner_id:
+            raise ValidationError(_(
+                'Debe seleccionar el proveedor de la lista de precios.'
+            ))
         
         # Cambiar estado
         self.state = 'processing'
@@ -322,19 +337,56 @@ class PriceUpdateWizard(models.Model):
                         row_number=row_number
                     )
                     return {'status': 'error', 'message': 'Producto no encontrado'}
-                
-                # Validar: código duplicado en BD
+
+                # Validar: código repetido en BD → desambiguar por proveedor
                 if len(products) > 1:
                     product_names = ', '.join(products.mapped('name'))
-                    self._create_log_entry(
-                        supplier_code=code_value,
-                        new_price=new_price,
-                        status='error',
-                        error_message=f'{mode_label} duplicado en {len(products)} productos: {product_names}',
-                        row_number=row_number
+
+                    if not self.partner_id:
+                        self._create_log_entry(
+                            supplier_code=code_value,
+                            new_price=new_price,
+                            status='error',
+                            error_message=f'{mode_label} duplicado en {len(products)} productos: {product_names}',
+                            row_number=row_number
+                        )
+                        return {'status': 'error', 'message': 'Código duplicado'}
+
+                    # Candidatos que tienen el proveedor en la solapa Compras
+                    matches = products.filtered(
+                        lambda p: self.partner_id in p.seller_ids.partner_id
                     )
-                    return {'status': 'error', 'message': 'Código duplicado'}
-                
+
+                    if len(matches) == 0:
+                        self._create_log_entry(
+                            supplier_code=code_value,
+                            new_price=new_price,
+                            status='error',
+                            error_message=(
+                                f'{len(products)} productos con este {mode_label} pero ninguno '
+                                f'tiene asignado el proveedor "{self.partner_id.name}" '
+                                f'en la solapa Compras: {product_names}'
+                            ),
+                            row_number=row_number
+                        )
+                        return {'status': 'error', 'message': 'Código duplicado sin proveedor asignado'}
+
+                    if len(matches) > 1:
+                        match_names = ', '.join(matches.mapped('name'))
+                        self._create_log_entry(
+                            supplier_code=code_value,
+                            new_price=new_price,
+                            status='error',
+                            error_message=(
+                                f'{len(matches)} productos del proveedor "{self.partner_id.name}" '
+                                f'comparten este {mode_label}: {match_names}'
+                            ),
+                            row_number=row_number
+                        )
+                        return {'status': 'error', 'message': 'Duplicado dentro del proveedor'}
+
+                    products = matches
+
                 product = products[0]
                 old_price = product.list_price
                 

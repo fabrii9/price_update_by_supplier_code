@@ -33,6 +33,7 @@
     'depends': [
         'product',
         'stock',
+        'purchase',
     ],
     'external_dependencies': {
         'python': ['openpyxl'],
