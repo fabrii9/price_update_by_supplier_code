@@ -19,6 +19,8 @@ Resolver el problema del importador nativo de Odoo que:
 - Busca productos **exclusivamente por `supplier_code`**
 - NO crea productos nuevos bajo ninguna circunstancia
 - Detecta y reporta códigos duplicados en la base de datos
+- **Valida el proveedor**: con un proveedor seteado, solo actualiza productos
+  que lo tengan en la solapa Compras; el resto se reporta como error y no se modifica
 
 ### 📊 Procesamiento Robusto
 - **Transaccional por fila**: Un error no aborta todo el proceso
@@ -272,6 +274,11 @@ pip install openpyxl
 #### Error: "Código de proveedor duplicado"
 - Significa que múltiples productos tienen el mismo `supplier_code`
 - Debe corregirse en la base de datos antes de actualizar
+
+#### Error: "El producto no pertenece al proveedor"
+- El código matcheó un producto que NO tiene el proveedor seteado en la solapa Compras
+- El precio NO se modificó
+- Verificar que el código corresponda a ese proveedor o cargar el proveedor en el producto
 
 #### Error: "Precio inválido"
 - Verificar que sea un número

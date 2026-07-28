@@ -369,22 +369,26 @@ stock.group_stock_manager → CRUD completo
 5. Encontrado?
    NO → Log error, siguiente fila
    SÍ ↓
-6. Único?
+6. Proveedor seteado?
+   SÍ → ¿El producto lo tiene en solapa Compras?
+         NO → Log error (producto de otro proveedor), siguiente fila
+         SÍ ↓
+7. Único del proveedor?
    NO → Log error (duplicado), siguiente fila
    SÍ ↓
-7. Precio válido?
+8. Precio válido?
    NO → Log error, siguiente fila
    SÍ ↓
-8. UPDATE product_template
+9. UPDATE product_template
    SET list_price = ?
    WHERE id = ?
    ↓
-9. INSERT INTO price_update_log
-   (supplier_code, old_price, new_price, status='success')
-   ↓
-10. Siguiente fila...
-   ↓
-11. Fin: Mostrar resumen
+10. INSERT INTO price_update_log
+    (supplier_code, old_price, new_price, status='success')
+    ↓
+11. Siguiente fila...
+    ↓
+12. Fin: Mostrar resumen
 ```
 
 ---

@@ -57,9 +57,9 @@ class PriceUpdateWizard(models.Model):
     partner_id = fields.Many2one(
         'res.partner',
         string='Proveedor',
-        help='Proveedor de la lista de precios. Solo se usa para desambiguar: '
-             'si hay más de un producto con el mismo código de proveedor, '
-             'se actualiza el que tenga este proveedor en la solapa Compras.'
+        help='Proveedor de la lista de precios. Solo se actualizan los productos '
+             'que tengan este proveedor en la solapa Compras; los demás se '
+             'registran como error y no se modifican.'
     )
 
     # Archivo Excel a cargar
@@ -338,39 +338,37 @@ class PriceUpdateWizard(models.Model):
                     )
                     return {'status': 'error', 'message': 'Producto no encontrado'}
 
-                # Validar: código repetido en BD → desambiguar por proveedor
-                if len(products) > 1:
-                    product_names = ', '.join(products.mapped('name'))
+                product_names = ', '.join(products.mapped('name'))
 
-                    if not self.partner_id:
-                        self._create_log_entry(
-                            supplier_code=code_value,
-                            new_price=new_price,
-                            status='error',
-                            error_message=f'{mode_label} duplicado en {len(products)} productos: {product_names}',
-                            row_number=row_number
-                        )
-                        return {'status': 'error', 'message': 'Código duplicado'}
-
-                    # Candidatos que tienen el proveedor en la solapa Compras
+                if self.partner_id:
+                    # Con proveedor seteado, SOLO se actualizan productos que lo
+                    # tengan en la solapa Compras. Aplica siempre: tanto si el
+                    # código matchea un solo producto como si matchea varios.
                     matches = products.filtered(
                         lambda p: self.partner_id in p.seller_ids.partner_id
                     )
 
+                    # Validar: ninguno de los productos encontrados es del proveedor
                     if len(matches) == 0:
+                        seller_names = ', '.join(
+                            products.mapped('seller_ids.partner_id.name')
+                        ) or 'sin proveedor cargado'
                         self._create_log_entry(
                             supplier_code=code_value,
+                            product_id=products[0].id if len(products) == 1 else None,
+                            old_price=products[0].list_price if len(products) == 1 else 0.0,
                             new_price=new_price,
                             status='error',
                             error_message=(
-                                f'{len(products)} productos con este {mode_label} pero ninguno '
-                                f'tiene asignado el proveedor "{self.partner_id.name}" '
-                                f'en la solapa Compras: {product_names}'
+                                f'El producto no pertenece al proveedor "{self.partner_id.name}" '
+                                f'(proveedores en solapa Compras: {seller_names}). '
+                                f'No se actualizó: {product_names}'
                             ),
                             row_number=row_number
                         )
-                        return {'status': 'error', 'message': 'Código duplicado sin proveedor asignado'}
+                        return {'status': 'error', 'message': 'Producto de otro proveedor'}
 
+                    # Validar: más de un producto del mismo proveedor con este código
                     if len(matches) > 1:
                         match_names = ', '.join(matches.mapped('name'))
                         self._create_log_entry(
@@ -386,6 +384,17 @@ class PriceUpdateWizard(models.Model):
                         return {'status': 'error', 'message': 'Duplicado dentro del proveedor'}
 
                     products = matches
+
+                elif len(products) > 1:
+                    # Sin proveedor seteado: no hay forma de desambiguar duplicados
+                    self._create_log_entry(
+                        supplier_code=code_value,
+                        new_price=new_price,
+                        status='error',
+                        error_message=f'{mode_label} duplicado en {len(products)} productos: {product_names}',
+                        row_number=row_number
+                    )
+                    return {'status': 'error', 'message': 'Código duplicado'}
 
                 product = products[0]
                 old_price = product.list_price
@@ -490,7 +499,7 @@ class PriceUpdateWizard(models.Model):
         ws.title = "Errores"
         
         # Encabezados
-        headers = ['Fila Excel', 'Código Proveedor', 'Precio Intentado', 'Error']
+        headers = ['Fila Excel', 'Código Proveedor', 'Producto', 'Precio Intentado', 'Error']
         for col, header in enumerate(headers, 1):
             ws.cell(row=1, column=col, value=header)
         
@@ -499,14 +508,16 @@ class PriceUpdateWizard(models.Model):
         for row_idx, log in enumerate(errors, 2):
             ws.cell(row=row_idx, column=1, value=log.row_number)
             ws.cell(row=row_idx, column=2, value=log.supplier_code)
-            ws.cell(row=row_idx, column=3, value=log.new_price)
-            ws.cell(row=row_idx, column=4, value=log.error_message)
+            ws.cell(row=row_idx, column=3, value=log.product_id.name if log.product_id else '')
+            ws.cell(row=row_idx, column=4, value=log.new_price)
+            ws.cell(row=row_idx, column=5, value=log.error_message)
         
         # Ajustar ancho de columnas
         ws.column_dimensions['A'].width = 12
         ws.column_dimensions['B'].width = 20
-        ws.column_dimensions['C'].width = 15
-        ws.column_dimensions['D'].width = 50
+        ws.column_dimensions['C'].width = 40
+        ws.column_dimensions['D'].width = 15
+        ws.column_dimensions['E'].width = 60
         
         # Guardar en memoria
         output = io.BytesIO()
